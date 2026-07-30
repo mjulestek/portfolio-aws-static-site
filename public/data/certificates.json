@@ -1,0 +1,13 @@
+{
+  "note": "This file mirrors the certification cards on certifications.html for reference or future API use.",
+  "certificates": [
+    { "name": "Solutions Architect — Professional", "issuer": "Amazon Web Services", "issued": "2026-03", "credentialId": "AWS-SAP-88213", "verifyUrl": "https://aws.amazon.com/verification" },
+    { "name": "DevOps Engineer — Professional", "issuer": "Amazon Web Services", "issued": "2025-11", "credentialId": "AWS-DOP-40982", "verifyUrl": "https://aws.amazon.com/verification" },
+    { "name": "Certified Kubernetes Administrator", "issuer": "The Linux Foundation", "issued": "2025-07", "credentialId": "LF-CKA-77451", "verifyUrl": "https://training.linuxfoundation.org/certification/verify" },
+    { "name": "Certified Kubernetes Security Specialist", "issuer": "The Linux Foundation", "issued": "2026-01", "credentialId": "LF-CKS-51309", "verifyUrl": "https://training.linuxfoundation.org/certification/verify" },
+    { "name": "Terraform Associate", "issuer": "HashiCorp", "issued": "2025-04", "credentialId": "HC-TFA-20938", "verifyUrl": "https://www.credly.com/" },
+    { "name": "Vault Associate", "issuer": "HashiCorp", "issued": "2025-09", "credentialId": "HC-VLT-66120", "verifyUrl": "https://www.credly.com/" },
+    { "name": "Professional Cloud DevOps Engineer", "issuer": "Google Cloud", "issued": "2026-02", "credentialId": "GCP-PCD-30475", "verifyUrl": "https://www.credential.net/" },
+    { "name": "Certified Kubernetes Application Developer", "issuer": "The Linux Foundation", "issued": "2024-08", "credentialId": "LF-CKAD-19274", "verifyUrl": "https://training.linuxfoundation.org/certification/verify" }
+  ]
+}

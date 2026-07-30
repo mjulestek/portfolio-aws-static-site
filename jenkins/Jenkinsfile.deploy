@@ -1,0 +1,100 @@
+// Deploy pipeline: syncs the static site content to S3 and invalidates
+// CloudFront. Runs on every push to main. This pipeline does NOT touch
+// Terraform/infra — that's handled by Jenkinsfile.infra separately.
+//
+// Requires Jenkins credentials:
+//   - 'aws-deploy-creds'   (AWS Access Key / Secret Key, or use an IAM
+//                              role on the agent instead)
+// Requires Jenkins env vars (set in Jenkins job config or a Jenkinsfile
+// 'environment' block referencing a params file):
+//   - SITE_BUCKET, CLOUDFRONT_DISTRIBUTION_ID, SITE_DOMAIN
+//     (SITE_DOMAIN must match the `domain_name` set in
+//      terraform/environments/prod/terraform.tfvars — it replaces the
+//      __SITE_DOMAIN__ token in public/**/*.html, robots.txt, sitemap.xml)
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        SITE_BUCKET                 = "${SITE_BUCKET}"
+        CLOUDFRONT_DISTRIBUTION_ID  = "${CLOUDFRONT_DISTRIBUTION_ID}"
+        SITE_DOMAIN                 = "${SITE_DOMAIN}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Lint / Sanity Check') {
+            steps {
+                sh '''
+                    test -f public/index.html || { echo "public/index.html not found"; exit 1; }
+                '''
+            }
+        }
+
+        stage('Render Domain Placeholders') {
+            // The source in public/ is a portable template: canonical URLs,
+            // Open Graph tags, robots.txt, and sitemap.xml contain the token
+            // __SITE_DOMAIN__ instead of a hardcoded domain, so the same repo
+            // works unmodified across environments. This stage renders a
+            // deployable copy into build/ with the real domain substituted —
+            // public/ itself is never modified.
+            steps {
+                sh '''
+                    test -n "${SITE_DOMAIN}" || { echo "SITE_DOMAIN is not set"; exit 1; }
+                    rm -rf build
+                    cp -r public build
+                    grep -rl "__SITE_DOMAIN__" build | xargs -r sed -i "s#__SITE_DOMAIN__#${SITE_DOMAIN}#g"
+                '''
+            }
+        }
+
+        stage('Sync to S3') {
+            steps {
+                withCredentials([[
+                    $class: 'AmazonWebServicesCredentialsBinding',
+                    credentialsId: 'aws-deploy-creds'
+                ]]) {
+                    sh '''
+                        aws s3 sync build/ "s3://${SITE_BUCKET}" \
+                          --delete \
+                          --cache-control "public,max-age=300"
+                    '''
+                }
+            }
+        }
+
+        stage('Invalidate CloudFront Cache') {
+            steps {
+                withCredentials([[
+                    $class: 'AmazonWebServicesCredentialsBinding',
+                    credentialsId: 'aws-deploy-creds'
+                ]]) {
+                    sh '''
+                        aws cloudfront create-invalidation \
+                          --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+                          --paths "/*"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployed successfully to s3://${SITE_BUCKET}, CloudFront invalidation issued."
+        }
+        failure {
+            echo "Deploy failed — check console output above."
+        }
+    }
+}

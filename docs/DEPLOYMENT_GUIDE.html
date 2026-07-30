@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deployment Runbook — Static Site on AWS</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161922;
+    --panel-2: #1c202b;
+    --border: #2a2f3d;
+    --text: #dfe3ea;
+    --text-dim: #9aa3b5;
+    --accent: #6ea8fe;
+    --accent-2: #7ee0c0;
+    --warn-bg: #2a2110;
+    --warn-border: #a9781f;
+    --warn-text: #f0cf8a;
+    --code-bg: #10131a;
+    --maxw: 900px;
+    --sidebar-w: 300px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.65;
+    font-size: 16px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .layout {
+    display: flex;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  nav.sidebar {
+    width: var(--sidebar-w);
+    flex-shrink: 0;
+    height: 100vh;
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+    padding: 28px 20px 60px 28px;
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+  }
+  nav.sidebar .brand {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 18px;
+  }
+  nav.sidebar ul { list-style: none; margin: 0; padding-left: 0; }
+  nav.sidebar ul ul { padding-left: 16px; margin-top: 2px; margin-bottom: 6px; }
+  nav.sidebar li { margin: 3px 0; }
+  nav.sidebar a {
+    color: var(--text-dim);
+    font-size: 13.5px;
+    display: block;
+    padding: 3px 0;
+  }
+  nav.sidebar > ul > li > a {
+    color: var(--text);
+    font-weight: 600;
+    font-size: 14px;
+    margin-top: 10px;
+  }
+  nav.sidebar a:hover { color: var(--accent); text-decoration: none; }
+
+  main {
+    flex: 1;
+    min-width: 0;
+    padding: 48px 56px 120px;
+    max-width: var(--maxw);
+  }
+
+  h1 {
+    font-size: 30px;
+    margin: 0 0 6px;
+    color: #fff;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: 23px;
+    margin: 52px 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    color: #fff;
+    scroll-margin-top: 24px;
+  }
+  h3 {
+    font-size: 17px;
+    margin: 32px 0 10px;
+    color: var(--accent-2);
+    scroll-margin-top: 24px;
+  }
+  h1 + p, h1 + p + p {
+    color: var(--text-dim);
+    margin: 4px 0;
+    font-size: 15px;
+  }
+  p { margin: 12px 0; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+
+  code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.88em;
+    font-family: "SF Mono", Consolas, Menlo, monospace;
+    color: #f0d999;
+  }
+
+  .code-wrap {
+    position: relative;
+    margin: 14px 0;
+  }
+  .code-wrap pre {
+    margin: 0;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 100px 16px 18px;
+    overflow-x: auto;
+  }
+  .code-wrap pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #d3d9e5;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .copy-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    line-height: 1;
+  }
+  .copy-btn:hover {
+    background: #232838;
+    color: var(--text);
+    border-color: #3a4155;
+  }
+  .copy-btn.copied {
+    color: var(--accent-2);
+    border-color: var(--accent-2);
+  }
+  .copy-btn svg { flex-shrink: 0; display: block; }
+  .copy-label { white-space: nowrap; }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 16px 0;
+    font-size: 14.5px;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 9px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--panel-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+  tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+
+  ul, ol { padding-left: 24px; }
+  li { margin: 4px 0; }
+
+  .callout.warning {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-left: 4px solid var(--warn-border);
+    color: var(--warn-text);
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 14.5px;
+  }
+  .callout.warning code {
+    background: rgba(0,0,0,0.25);
+    color: #ffe6a8;
+    border-color: rgba(169,120,31,0.4);
+  }
+  .callout.warning strong { color: #ffdd9e; }
+
+  ::selection { background: rgba(110,168,254,0.3); }
+
+  @media (max-width: 900px) {
+    nav.sidebar { display: none; }
+    main { padding: 32px 22px 100px; max-width: 100%; }
+    .copy-btn .copy-label { display: none; }
+    .copy-btn { padding: 6px; }
+  }
+
+  @media print {
+    nav.sidebar { display: none; }
+    body { background: #fff; color: #111; }
+    main { padding: 0; max-width: 100%; }
+    a { color: #111; }
+    .code-wrap pre, code { background: #f4f4f4; color: #111; border-color: #ccc; }
+    .callout.warning { background: #fff8e8; color: #6b4c00; border-color: #d8a827; }
+    .copy-btn { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="sidebar">
+    <div class="brand">On this page</div>
+    <div class="toc">
+<ul>
+<li><a href="#deployment-runbook-static-site-on-aws">Deployment Runbook — Static Site on AWS</a><ul>
+<li><a href="#how-to-use-this-document">How to use this document</a></li>
+<li><a href="#architecture">Architecture</a></li>
+<li><a href="#prerequisites">Prerequisites</a></li>
+<li><a href="#phase-1-source-control-foundation">Phase 1 — Source Control Foundation</a><ul>
+<li><a href="#step-11-initialize-the-repository-locally">Step 1.1 — Initialize the repository locally</a></li>
+<li><a href="#step-12-create-the-github-repository-and-push">Step 1.2 — Create the GitHub repository and push</a></li>
+<li><a href="#step-13-protect-the-main-branch">Step 1.3 — Protect the main branch</a></li>
+</ul>
+</li>
+<li><a href="#phase-2-terraform-state-backend-bootstrap">Phase 2 — Terraform State Backend Bootstrap</a><ul>
+<li><a href="#step-21-understand-why-this-phase-is-separate">Step 2.1 — Understand why this phase is separate</a></li>
+<li><a href="#step-22-set-bootstrap-variables">Step 2.2 — Set bootstrap variables</a></li>
+<li><a href="#step-23-apply-the-bootstrap-stack">Step 2.3 — Apply the bootstrap stack</a></li>
+<li><a href="#step-24-record-and-secure-the-outputs">Step 2.4 — Record and secure the outputs</a></li>
+</ul>
+</li>
+<li><a href="#phase-3-core-infrastructure-provisioning">Phase 3 — Core Infrastructure Provisioning</a><ul>
+<li><a href="#step-31-create-and-validate-your-acm-certificate-manually">Step 3.1 — Create and validate your ACM certificate manually</a></li>
+<li><a href="#step-32-point-the-main-stack-at-the-bootstrap-backend">Step 3.2 — Point the main stack at the bootstrap backend</a></li>
+<li><a href="#step-33-set-environment-variables">Step 3.3 — Set environment variables</a></li>
+<li><a href="#step-34-review-the-plan-before-applying">Step 3.4 — Review the plan before applying</a></li>
+<li><a href="#step-35-apply">Step 3.5 — Apply</a></li>
+<li><a href="#step-36-understand-the-security-model-just-provisioned">Step 3.6 — Understand the security model just provisioned</a></li>
+</ul>
+</li>
+<li><a href="#phase-4-dns-domain-integration">Phase 4 — DNS &amp; Domain Integration</a><ul>
+<li><a href="#step-41-point-the-domain-at-cloudfront">Step 4.1 — Point the domain at CloudFront</a></li>
+<li><a href="#step-42-verify">Step 4.2 — Verify</a></li>
+</ul>
+</li>
+<li><a href="#phase-5-cicd-pipeline">Phase 5 — CI/CD Pipeline</a><ul>
+<li><a href="#step-51-create-scoped-aws-credentials">Step 5.1 — Create scoped AWS credentials</a></li>
+<li><a href="#step-52-create-the-infra-pipeline-job">Step 5.2 — Create the infra pipeline job</a></li>
+<li><a href="#step-53-create-the-deploy-pipeline-job">Step 5.3 — Create the deploy pipeline job</a></li>
+<li><a href="#step-54-connect-the-github-webhook">Step 5.4 — Connect the GitHub webhook</a></li>
+<li><a href="#step-55-understand-what-each-pipeline-actually-does">Step 5.5 — Understand what each pipeline actually does</a></li>
+</ul>
+</li>
+<li><a href="#phase-6-verification-go-live">Phase 6 — Verification &amp; Go-Live</a><ul>
+<li><a href="#step-61-run-the-infra-pipeline-for-the-first-time-and-understand-the-approval-gate">Step 6.1 — Run the infra pipeline for the first time, and understand the approval gate</a></li>
+<li><a href="#step-62-smoke-test-the-deploy-pipeline">Step 6.2 — Smoke test the deploy pipeline</a></li>
+<li><a href="#step-63-confirm-cache-invalidation-behavior">Step 6.3 — Confirm cache invalidation behavior</a></li>
+<li><a href="#step-64-define-a-rollback-strategy">Step 6.4 — Define a rollback strategy</a></li>
+</ul>
+</li>
+<li><a href="#phase-7-operations-maintenance">Phase 7 — Operations &amp; Maintenance</a><ul>
+<li><a href="#step-71-routine-content-changes">Step 7.1 — Routine content changes</a></li>
+<li><a href="#step-72-infrastructure-changes">Step 7.2 — Infrastructure changes</a></li>
+<li><a href="#step-73-certificate-renewal">Step 7.3 — Certificate renewal</a></li>
+<li><a href="#step-74-adding-another-domain-alias-later">Step 7.4 — Adding another domain alias later</a></li>
+<li><a href="#step-75-teardown">Step 7.5 — Teardown</a></li>
+</ul>
+</li>
+<li><a href="#appendix-a-troubleshooting">Appendix A — Troubleshooting</a></li>
+<li><a href="#appendix-b-recovery-playbook">Appendix B — Recovery Playbook</a></li>
+<li><a href="#appendix-c-security-notes">Appendix C — Security Notes</a></li>
+<li><a href="#appendix-d-site-content-cloudpath-portfolio">Appendix D — Site Content (CloudPath Portfolio)</a></li>
+<li><a href="#appendix-e-cost-considerations">Appendix E — Cost Considerations</a></li>
+</ul>
+</li>
+</ul>
+</div>
+
+  </nav>
+  <main>
+    <h1 id="deployment-runbook-static-site-on-aws">Deployment Runbook — Static Site on AWS</h1>
+<p><strong>Stack:</strong> Git · GitHub · Jenkins · Terraform · S3 · CloudFront · ACM
+<strong>Scope:</strong> Provisioning, CI/CD wiring, DNS cutover, and steady-state operations for a static site served from S3 via CloudFront, with a domain registered on Namecheap.</p>
+<p>This document is written to be reused for future projects on the same stack. Placeholders (<code>&lt;bucket-name&gt;</code>, <code>&lt;domain&gt;</code>, etc.) are the only parts that change between projects; the phase structure and reasoning stay the same.</p>
+<hr />
+<h2 id="how-to-use-this-document">How to use this document</h2>
+<p>Each phase is a self-contained unit of work with a clear exit condition. Each step states <strong>why</strong> the step exists before <strong>what</strong> to do — the "why" is what transfers to other projects; the "what" is the specific command or config for this stack. Steps reference exact file paths in the repo rather than repeating code inline where the code is long.</p>
+<div class="callout warning"><strong>A note before you start, learned the hard way:</strong> when copying hostnames, ARNs, or values between a browser, a chat window, and a terminal, some clipboard tools or browser extensions silently convert plain text into markdown link syntax (<code>[text](url)</code>) on copy. If a pasted command ever contains a <code>[</code> or <code>(https://</code> you didn't type yourself, that's the tell — not a DNS or AWS problem. Prefer copying directly from a source's own copy button (AWS console fields have them) over copying from chat/documentation text, and when in doubt, paste into a plain text editor first to visually check before using a value.</div>
+<hr />
+<h2 id="architecture">Architecture</h2>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code>Developer ──push──▶ GitHub ──webhook──▶ Jenkins
+                                          │
+                    ┌─────────────────────┼─────────────────────┐
+                    │                                            │
+             site-infra pipeline                          site-deploy pipeline
+             (Jenkinsfile.infra)                           (Jenkinsfile.deploy)
+             runs on terraform/** changes                  runs on every push to main
+                    │                                            │
+                    ▼                                            ▼
+              Terraform apply                              aws s3 sync + invalidation
+                    │                                            │
+                    ▼                                            ▼
+     S3 (state, native lockfile)  ◀── remote state ──▶   S3 (site content, private)
+                    │                                            │
+                    ▼                                            │
+     CloudFront (OAC) ◀── acm_certificate_arn (var) ─────────────┘
+                    │
+                    ▼
+          Namecheap DNS (CNAME/ALIAS) ──▶ End user (HTTPS)
+
+  ACM certificate: created manually in the console, DNS-validated by hand
+  in Namecheap, then referenced by ARN — not created or polled by Terraform.
+</code></pre></div>
+<p>Two pipelines exist because the two workloads have different risk profiles and change frequency: infrastructure changes are infrequent and reviewable; content changes are frequent and should ship without a human in the loop.</p>
+<hr />
+<h2 id="prerequisites">Prerequisites</h2>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS account with an IAM user/role for Terraform, plus console access for yourself</td>
+<td>Terraform provisions S3/CloudFront; ACM certificates are created by hand in the console (Phase 3, Step 3.1).</td>
+</tr>
+<tr>
+<td>Domain registered on Namecheap</td>
+<td>Used for DNS validation and the final CNAME/ALIAS records; this stack does not require migrating DNS to Route 53.</td>
+</tr>
+<tr>
+<td>Jenkins server reachable from GitHub (webhook) and with outbound access to AWS</td>
+<td>Runs both pipelines.</td>
+</tr>
+<tr>
+<td>Terraform ≥ 1.10, AWS CLI v2 installed on the Jenkins agent (or wherever you run the bootstrap phase)</td>
+<td>Version floor used by the <code>required_version</code> constraints in this repo — 1.10+ specifically because <code>terraform/environments/prod</code> uses native S3 state locking (<code>use_lockfile</code>), not a DynamoDB table.</td>
+</tr>
+<tr>
+<td>GitHub repository created, empty</td>
+<td>Destination for Phase 1.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="phase-1-source-control-foundation">Phase 1 — Source Control Foundation</h2>
+<p><strong>Exit condition:</strong> repository exists on GitHub with the project structure pushed, branch protection in place.</p>
+<h3 id="step-11-initialize-the-repository-locally">Step 1.1 — Initialize the repository locally</h3>
+<p><em>Why:</em> A clean, structured repo from the first commit avoids retrofitting history later and gives Jenkins a stable path layout to reference (<code>terraform/environments/prod</code>, <code>public/</code>, <code>jenkins/</code>).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cd aws-static-site-deploy
+git init
+git add .
+git commit -m &quot;chore: initial project scaffold&quot;
+</code></pre></div>
+<h3 id="step-12-create-the-github-repository-and-push">Step 1.2 — Create the GitHub repository and push</h3>
+<p><em>Why:</em> GitHub is the trigger source for both Jenkins pipelines and the single source of truth for both application code and infrastructure code (infrastructure-as-code lives next to the site it provisions, not in a separate undocumented location).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">git remote add origin git@github.com:&lt;org&gt;/&lt;repo&gt;.git
+git branch -M main
+git push -u origin main
+</code></pre></div>
+<h3 id="step-13-protect-the-main-branch">Step 1.3 — Protect the main branch</h3>
+<p><em>Why:</em> <code>main</code> drives production deploys automatically (Phase 5). Requiring pull requests and passing checks before merge prevents an untested change from reaching production content or, worse, production infrastructure.</p>
+<p>In GitHub: <strong>Settings → Branches → Branch protection rule</strong> for <code>main</code> — require a pull request before merging, require status checks to pass (once Jenkins reports build status via webhook, Phase 5).</p>
+<hr />
+<h2 id="phase-2-terraform-state-backend-bootstrap">Phase 2 — Terraform State Backend Bootstrap</h2>
+<p><strong>Exit condition:</strong> an S3 bucket exists and is confirmed reachable; its name is recorded for Phase 3. (A DynamoDB lock table is also created here for historical/compatibility reasons — see the note in Step 2.3 — but Phase 3 does not use it.)</p>
+<h3 id="step-21-understand-why-this-phase-is-separate">Step 2.1 — Understand why this phase is separate</h3>
+<p><em>Why:</em> Terraform's S3 backend needs the bucket to already exist before it can store state in it. You cannot create the state backend using the same state it will manage — this is a bootstrapping problem, solved by running one small stack with local state, once, to create the backend for every other stack.</p>
+<p>Reference: <code>terraform/bootstrap/main.tf</code></p>
+<h3 id="step-22-set-bootstrap-variables">Step 2.2 — Set bootstrap variables</h3>
+<p><em>Why:</em> Bucket names are globally unique across all of AWS, so a project-specific name is required rather than a generic default.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cd terraform/bootstrap
+cp terraform.tfvars.example terraform.tfvars
+# set state_bucket_name to a globally-unique value
+</code></pre></div>
+<div class="callout warning"><strong>Write this name down somewhere you'll actually look at again.</strong> Phase 3 will ask you for a <em>second</em>, <em>different</em> bucket name (<code>site_bucket_name</code>, for the site content). These two names must never be the same — if they are, Phase 3's <code>terraform apply</code> will fail with <code>BucketAlreadyOwnedByYou</code> on a bucket that already exists for a completely different purpose. This is an easy mistake to make when copy-pasting between <code>.tfvars</code> files, and it's confusing to debug after the fact because the error looks like a permissions problem, not a naming collision.</div>
+<h3 id="step-23-apply-the-bootstrap-stack">Step 2.3 — Apply the bootstrap stack</h3>
+<p><em>Why:</em> This creates the versioned, encrypted S3 bucket (<code>terraform/bootstrap/main.tf</code>) that will hold every future <code>terraform.tfstate</code>. It also creates a DynamoDB lock table — kept for compatibility with older Terraform versions, but <code>terraform/environments/prod</code> doesn't actually use it; it locks natively through the S3 backend itself instead (see Step 3.2).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform init
+terraform apply
+</code></pre></div>
+<div class="callout warning"><strong>Keep <code>aws_region</code> consistent for the life of this bucket.</strong> S3 bucket names are global, but each bucket physically lives in one region — if <code>aws_region</code> in <code>terraform.tfvars</code> ever differs from the region the bucket actually exists in (a different AWS CLI profile default, a typo, running from a different machine), reads against sub-resources like versioning or encryption config will fail with <code>PermanentRedirect</code> (<code>StatusCode: 301</code>) instead of a clear "wrong region" message. If you ever hit that error, check the bucket's real region with <code>aws s3api get-bucket-location --bucket &lt;name&gt;</code> and make sure <code>aws_region</code> matches it exactly before doing anything else.</div>
+<h3 id="step-24-record-and-secure-the-outputs">Step 2.4 — Record and secure the outputs</h3>
+<p><em>Why:</em> Phase 3 needs the bucket name to configure its backend. The bootstrap stack's own local <code>terraform.tfstate</code> is now sensitive (it describes your state infrastructure) and should not be committed to Git — it already is excluded via <code>.gitignore</code>.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform output state_bucket_name
+</code></pre></div>
+<p>(<code>terraform output lock_table_name</code> still works if you want it, but Phase 3 no longer consumes it — see Step 3.2.)</p>
+<hr />
+<h2 id="phase-3-core-infrastructure-provisioning">Phase 3 — Core Infrastructure Provisioning</h2>
+<p><strong>Exit condition:</strong> <code>terraform apply</code> completes successfully in a single pass; S3 bucket and CloudFront distribution both exist and serve over HTTPS.</p>
+<p><em>A structural note before starting:</em> every Terraform-managed resource in this phase — the S3 bucket, CloudFront distribution, and the OAC/bucket-policy wiring between them — is defined directly in <code>terraform/environments/prod/main.tf</code>, not split into separate module files. For a single-environment project like this one, a module layer adds a level of indirection without adding reuse value, since there's only one place this configuration is ever called from. If a second environment is added later, that's the right moment to promote these into a shared module — not before.</p>
+<h3 id="step-31-create-and-validate-your-acm-certificate-manually">Step 3.1 — Create and validate your ACM certificate manually</h3>
+<p><em>Why:</em> This certificate is deliberately <strong>not</strong> managed by Terraform. Earlier iterations of this stack had Terraform both request the certificate and poll ACM until it was issued (<code>aws_acm_certificate_validation</code>, waiting up to 45 minutes). In practice this meant every DNS-record mistake — a missing SAN record, a mistyped host, a stale record left from a prior certificate — surfaced only after a long silent wait inside a <code>terraform apply</code>, with no visibility into <em>why</em> it was still pending. The ACM console shows the same information (validation records, live status) immediately and updates itself the moment AWS sees your DNS record — no polling, no timeout, and its copy-icon buttons avoid the clipboard-corruption problem described at the top of this document. Terraform's only job becomes consuming a certificate that's already known-good.</p>
+<ol>
+<li>AWS Console → search <strong>Certificate Manager</strong> → confirm the region dropdown (top-right) reads <strong>US East (N. Virginia)</strong> — required for CloudFront regardless of where your other resources live.</li>
+<li><strong>Request a certificate</strong> → <strong>Request a public certificate</strong> → <strong>Next</strong>.</li>
+<li><strong>Fully qualified domain name</strong> → your apex domain, e.g. <code>yourdomain.com</code>.</li>
+<li><em>(Optional, only if you're setting <code>subject_alternative_names</code> in Step 3.3)</em> <strong>Add another name to this certificate</strong> → <code>www.yourdomain.com</code>.</li>
+<li><strong>Validation method</strong> → <strong>DNS validation</strong> (should be pre-selected) → leave <strong>Key algorithm</strong> as the default → <strong>Request</strong>.</li>
+<li>Click into the new certificate (status: <strong>Pending validation</strong>).</li>
+<li>In the <strong>Domains</strong> section, each row has its own <strong>CNAME name</strong> and <strong>CNAME value</strong>, each with a copy icon.</li>
+<li>For each row: copy <strong>CNAME name</strong>, paste into a plain text file first, and trim it to just the label before your domain (Namecheap auto-appends the domain, so only the leading random-looking segment goes in the <strong>Host</strong> field). Copy <strong>CNAME value</strong> directly into Namecheap's <strong>Value</strong> field.</li>
+<li>In Namecheap: <strong>Domain List → Manage → Advanced DNS → Add New Record → CNAME</strong>, once per row from step 7.</li>
+<li>Leave the certificate's console page open (or revisit it) — it re-checks and updates its own status automatically. Wait for it to show <strong>Issued</strong>. This typically takes a few minutes once the DNS records are visible; no terminal command needed.</li>
+<li>Once <strong>Issued</strong>, copy the <strong>ARN</strong> from the top of the certificate detail page — you'll need it in Step 3.3.</li>
+</ol>
+<div class="callout warning"><strong>If it's still <code>Pending validation</code> after 20+ minutes,</strong> don't start troubleshooting Terraform or the network — the problem is almost always the DNS record itself. Go back to Namecheap's Advanced DNS panel and <em>read</em> the Host/Value fields directly off the screen (don't copy them out) — compare them by eye to what the ACM console showed you. A record with the wrong host (commonly: forgetting to strip the domain suffix, or a stray character from a corrupted paste) will sit there indefinitely without ever producing an error message, since from AWS's perspective the record you were supposed to publish simply doesn't exist yet.</div>
+<h3 id="step-32-point-the-main-stack-at-the-bootstrap-backend">Step 3.2 — Point the main stack at the bootstrap backend</h3>
+<p><em>Why:</em> This stack's state now lives remotely in S3, which is what makes it safe for multiple people or a CI system to run <code>terraform apply</code> against the same infrastructure. Locking uses Terraform's native S3 lockfile mechanism (<code>use_lockfile = true</code>, Terraform ≥ 1.10) — no DynamoDB table required. This is the current recommended approach, replacing the older pattern of a separate DynamoDB table for locking.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cd terraform/environments/prod
+cp backend-prod.hcl.example backend-prod.hcl
+# fill in bucket from Phase 2's state_bucket_name output
+terraform init -backend-config=backend-prod.hcl
+</code></pre></div>
+<h3 id="step-33-set-environment-variables">Step 3.3 — Set environment variables</h3>
+<p><em>Why:</em> <code>site_bucket_name</code> must be globally unique like the state bucket; <code>domain_name</code> and <code>subject_alternative_names</code> drive the CloudFront alias configuration; <code>acm_certificate_arn</code> is the certificate from Step 3.1, and must already cover every name you list here.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cp terraform.tfvars.example terraform.tfvars
+# set site_bucket_name, domain_name, subject_alternative_names, acm_certificate_arn
+</code></pre></div>
+<div class="callout warning"><strong><code>site_bucket_name</code> must be different from <code>state_bucket_name</code></strong> (Phase 2, Step 2.2) — see that step for what happens if it isn't.</div>
+<div class="callout warning"><strong>Every entry in <code>subject_alternative_names</code> means one more DNS record to add manually in Step 3.1.</strong> For a first deploy, leave it as <code>[]</code> (apex domain only) — one validation record instead of two halves the chance of a mistake. Add <code>["www.yourdomain.com"]</code> later (Phase 7, Step 7.5 covers this exact sequence), once the apex is live and stable.</div>
+<div class="callout warning"><strong><code>acm_certificate_arn</code> must point at a certificate whose status is already <code>ISSUED</code>,</strong> covering <code>domain_name</code> and every entry in <code>subject_alternative_names</code> exactly. CloudFront will reject a pending or mismatched certificate at apply time with a clear error, rather than hanging — a small but real improvement over the old Terraform-managed flow.</div>
+<h3 id="step-34-review-the-plan-before-applying">Step 3.4 — Review the plan before applying</h3>
+<p><em>Why:</em> <code>terraform plan</code> is a dry run that shows exactly what will be created, changed, or destroyed. Reading it before <code>apply</code> is the primary defense against unintended changes — this habit is the same whether you're running Terraform by hand or through Jenkins (see Phase 5, Step 5.2).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform plan
+</code></pre></div>
+<p>Expect to see: one <code>aws_s3_bucket</code> (private), one <code>aws_cloudfront_distribution</code>, one <code>aws_cloudfront_origin_access_control</code>, one <code>aws_s3_bucket_policy</code>. No ACM resources — there aren't any, by design.</p>
+<h3 id="step-35-apply">Step 3.5 — Apply</h3>
+<p><em>Why:</em> With an already-issued certificate ARN supplied, there's nothing left for Terraform to wait on — this should complete in a single pass, typically under a couple of minutes (CloudFront distribution propagation is the slowest part, not validation).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform apply
+</code></pre></div>
+<div class="callout warning"><strong>If <code>apply</code> fails with <code>failed to upload state</code> / a DNS lookup or network timeout while writing to S3</strong>, Terraform saves what it has to a local file named <code>errored.tfstate</code> and tells you so in the error message. <strong>Don't just re-run <code>apply</code></strong> — that risks forking your state into two disagreeing copies. First recover the saved state:</div>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform state push errored.tfstate
+</code></pre></div>
+<p>Only do this once you've confirmed your network connection is actually stable again (<code>nslookup google.com</code> is a quick sanity check) — the push is the same kind of S3 write that just failed, so if the network is still bad it'll fail the same way.</p>
+<h3 id="step-36-understand-the-security-model-just-provisioned">Step 3.6 — Understand the security model just provisioned</h3>
+<p><em>Why (learning):</em> The S3 bucket has <code>block_public_acls</code>/<code>block_public_policy</code> all set to <code>true</code> — it is never reachable directly. Instead, a bucket policy (<code>terraform/environments/prod/main.tf</code>) grants read access only to the specific CloudFront distribution's ARN, via an Origin Access Control. This is the current AWS-recommended pattern, replacing the older Origin Access Identity (OAI) and replacing the older "public bucket + static website hosting" pattern entirely. The practical effect: even if someone finds your bucket name, they cannot read its contents directly.</p>
+<hr />
+<h2 id="phase-4-dns-domain-integration">Phase 4 — DNS &amp; Domain Integration</h2>
+<p><strong>Exit condition:</strong> the domain resolves to the CloudFront distribution over HTTPS.</p>
+<p><em>Certificate validation already happened in Phase 3, Step 3.1 — this phase is purely about routing traffic, not proving domain ownership.</em></p>
+<h3 id="step-41-point-the-domain-at-cloudfront">Step 4.1 — Point the domain at CloudFront</h3>
+<p><em>Why:</em> CloudFront distributions get an auto-generated <code>*.cloudfront.net</code> domain; production traffic needs your real domain to resolve there instead.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">terraform output cloudfront_domain_name
+</code></pre></div>
+<p>In Namecheap Advanced DNS:
+- Apex/root domain (<code>&lt;domain&gt;</code>, no <code>www</code>) → Namecheap does not support CNAME at the root; use their <strong>ALIAS</strong> record type pointed at the CloudFront domain from above, or configure domain forwarding, depending on what your Namecheap plan supports. This is the only record you need if you left <code>subject_alternative_names = []</code> in Step 3.3.
+- <code>www</code> → <strong>CNAME</strong> → the same CloudFront domain — only add this if <code>www.yourdomain.com</code> is actually in <code>subject_alternative_names</code> on the certificate. Pointing DNS at CloudFront for a name the certificate doesn't cover just produces a TLS error for that name, not a working site.</p>
+<h3 id="step-42-verify">Step 4.2 — Verify</h3>
+<p><em>Why:</em> Confirms the full chain — DNS, TLS handshake, and CloudFront-to-S3 — works before wiring up automated deploys in Phase 5.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">curl -I https://&lt;domain&gt;
+</code></pre></div>
+<p>Expect <code>HTTP/2 200</code> and a <code>server: CloudFront</code> header.</p>
+<hr />
+<h2 id="phase-5-cicd-pipeline">Phase 5 — CI/CD Pipeline</h2>
+<p><strong>Exit condition:</strong> a push to <code>main</code> results in an automatic, verified deployment within minutes; infra changes require explicit human approval before applying.</p>
+<p><em>Before you start:</em> confirm your Jenkins server has these plugins installed — <strong>Manage Jenkins → Plugins → Installed</strong>, search each name. If missing, <strong>Manage Jenkins → Plugins → Available plugins</strong>, search, check the box, <strong>Install</strong>: <code>Pipeline</code>, <code>Git</code>, <code>GitHub</code>, <code>AWS Credentials</code>, <code>Credentials Binding</code>. Most Jenkins installations have the first three by default; <code>AWS Credentials</code> specifically is the one people forget, and Step 5.1 won't work without it.</p>
+<h3 id="step-51-create-scoped-aws-credentials">Step 5.1 — Create scoped AWS credentials</h3>
+<p><em>Why:</em> The infra pipeline and the deploy pipeline should not share one broad credential. The infra pipeline needs S3/CloudFront/IAM-policy permissions; the deploy pipeline only ever needs to write objects to one bucket and invalidate one distribution. Narrower scope limits the damage of a leaked credential or a compromised pipeline step. (No DynamoDB permission is needed for either — state locking is handled natively by the S3 backend, Phase 3, Step 3.2. No ACM permission is needed either — certificates are created by hand in the console, Phase 3, Step 3.1, not by anything Jenkins runs.)</p>
+<p><strong>5.1a — Create the infra IAM policy and user</strong></p>
+<ol>
+<li>AWS Console → search <strong>IAM</strong> → left sidebar <strong>Policies</strong> → <strong>Create policy</strong>.</li>
+<li>Click the <strong>JSON</strong> tab, delete the placeholder, paste:
+   <code>json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "TerraformStateAccess",
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"],
+         "Resource": [
+           "arn:aws:s3:::&lt;state-bucket-name&gt;",
+           "arn:aws:s3:::&lt;state-bucket-name&gt;/*"
+         ]
+       },
+       {
+         "Sid": "SiteBucketManagement",
+         "Effect": "Allow",
+         "Action": ["s3:*"],
+         "Resource": [
+           "arn:aws:s3:::&lt;site-bucket-name&gt;",
+           "arn:aws:s3:::&lt;site-bucket-name&gt;/*"
+         ]
+       },
+       {
+         "Sid": "CloudFrontManagement",
+         "Effect": "Allow",
+         "Action": ["cloudfront:*"],
+         "Resource": "*"
+       }
+     ]
+   }</code>
+   Replace <code>&lt;state-bucket-name&gt;</code> and <code>&lt;site-bucket-name&gt;</code> with your real bucket names from Phase 2/3. (CloudFront doesn't support per-resource ARNs for most create/list actions, which is why that statement stays <code>"Resource": "*"</code> — scoping is done through the S3 statements instead, which cover the resources that actually hold your data. There's no ACM statement at all — Terraform never calls the ACM API in this stack.)</li>
+<li><strong>Next</strong> → name it <code>jenkins-infra-policy</code> → <strong>Create policy</strong>.</li>
+<li>Left sidebar <strong>Users</strong> → <strong>Create user</strong> → name <code>jenkins-infra</code> → <strong>Next</strong>.</li>
+<li><strong>Attach policies directly</strong> → search <code>jenkins-infra-policy</code> → check it → <strong>Next</strong> → <strong>Create user</strong>.</li>
+<li>Click into the new user → tab <strong>Security credentials</strong> → scroll to <strong>Access keys</strong> → <strong>Create access key</strong>.</li>
+<li>Choose <strong>Application running outside AWS</strong> → <strong>Next</strong> → <strong>Create access key</strong>.</li>
+<li><strong>Copy both values now</strong> (Access Key ID, Secret Access Key) — the secret is shown only once.</li>
+</ol>
+<p><strong>5.1b — Create the deploy IAM policy and user</strong></p>
+<p>Repeat the same five steps, but with:</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-json">{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;SiteBucketReadWrite&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:PutObject&quot;, &quot;s3:DeleteObject&quot;, &quot;s3:ListBucket&quot;],
+      &quot;Resource&quot;: [
+        &quot;arn:aws:s3:::&lt;site-bucket-name&gt;&quot;,
+        &quot;arn:aws:s3:::&lt;site-bucket-name&gt;/*&quot;
+      ]
+    },
+    {
+      &quot;Sid&quot;: &quot;CloudFrontInvalidation&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;cloudfront:CreateInvalidation&quot;, &quot;cloudfront:GetInvalidation&quot;, &quot;cloudfront:ListInvalidations&quot;],
+      &quot;Resource&quot;: &quot;*&quot;
+    }
+  ]
+}
+</code></pre></div>
+<p>Policy name <code>jenkins-deploy-policy</code>, user name <code>jenkins-deploy</code>. Notice this one can't touch the state bucket, can't touch ACM (nothing can — see above), and can't do anything to CloudFront except invalidate — if this credential ever leaks, the blast radius is "someone can overwrite your site content," not "someone can tear down your infrastructure."</p>
+<p><strong>5.1c — Add both credentials to Jenkins</strong></p>
+<ol>
+<li><strong>Manage Jenkins → Credentials</strong> → click the <strong>(global)</strong> store link (or whichever domain you use) → <strong>Add Credentials</strong>.</li>
+<li><strong>Kind</strong> dropdown → <strong>AWS Credentials</strong>.</li>
+<li><strong>ID</strong> field → type exactly <code>aws-infra-creds</code> (this must match the string in <code>Jenkinsfile.infra</code> — Jenkins credential IDs are how the pipeline finds the right one, not a display label you can improvise).</li>
+<li><strong>Access Key ID</strong> / <strong>Secret Access Key</strong> → paste the values from 5.1a step 8.</li>
+<li><strong>Create</strong>.</li>
+<li>Repeat, this time <strong>ID</strong> = <code>aws-deploy-creds</code>, using the values from 5.1b.</li>
+</ol>
+<p><em>(If your Jenkins agent runs on an EC2 instance, skip all of this and attach an IAM role with the same two policies to the instance directly instead — then remove the <code>withCredentials</code> blocks from both Jenkinsfiles. No long-lived keys anywhere is strictly better; the steps above are for the common case where Jenkins runs somewhere that isn't AWS compute.)</em></p>
+<h3 id="step-52-create-the-infra-pipeline-job">Step 5.2 — Create the infra pipeline job</h3>
+<p><em>Why:</em> This pipeline enforces the same discipline as Step 3.4 (plan before apply), but as a repeatable, auditable process with a mandatory approval gate — nobody, including the pipeline itself, applies infrastructure changes without a human reviewing the plan first.</p>
+<ol>
+<li>Jenkins dashboard → <strong>New Item</strong>.</li>
+<li>Name: <code>site-infra</code>. Select <strong>Pipeline</strong>. Click <strong>OK</strong>.</li>
+<li>Scroll to the <strong>Pipeline</strong> section at the bottom.</li>
+<li><strong>Definition</strong> dropdown → <strong>Pipeline script from SCM</strong>.</li>
+<li><strong>SCM</strong> dropdown → <strong>Git</strong>.</li>
+<li><strong>Repository URL</strong> → your repo's clone URL (e.g. <code>https://github.com/&lt;org&gt;/&lt;repo&gt;.git</code>).</li>
+<li>If your repo is private: <strong>Credentials</strong> → <strong>Add</strong> → <strong>Jenkins</strong> → Kind <strong>Username with password</strong> (GitHub username + a Personal Access Token as the password, not your GitHub account password) → <strong>Add</strong>, then select it.</li>
+<li><strong>Branches to build</strong> → <code>*/main</code>.</li>
+<li><strong>Script Path</strong> → <code>jenkins/Jenkinsfile.infra</code>.</li>
+<li><strong>Save</strong>.</li>
+</ol>
+<p>Don't trigger this one yet — Phase 6 covers running it for the first time, since the approval-gate step needs explaining before you hit it live.</p>
+<h3 id="step-53-create-the-deploy-pipeline-job">Step 5.3 — Create the deploy pipeline job</h3>
+<p><em>Why:</em> Content changes are low-risk and high-frequency; requiring manual approval for every copy edit would defeat the purpose of continuous delivery. This pipeline runs unattended, which is exactly why its credential (Step 5.1b) is deliberately the narrower of the two.</p>
+<ol>
+<li>Jenkins dashboard → <strong>New Item</strong> → name <code>site-deploy</code> → <strong>Pipeline</strong> → <strong>OK</strong>.</li>
+<li>Steps 4–9 identical to Step 5.2 above, except <strong>Script Path</strong> → <code>jenkins/Jenkinsfile.deploy</code>.</li>
+<li>Before saving, check the box <strong>This project is parameterized</strong>.</li>
+<li>Click <strong>Add Parameter → String Parameter</strong> three times, filling in:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Default Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SITE_BUCKET</code></td>
+<td>your <code>terraform output site_bucket_name</code> value</td>
+</tr>
+<tr>
+<td><code>CLOUDFRONT_DISTRIBUTION_ID</code></td>
+<td>your <code>terraform output cloudfront_distribution_id</code> value</td>
+</tr>
+<tr>
+<td><code>SITE_DOMAIN</code></td>
+<td>your real domain, matching <code>domain_name</code> in <code>terraform.tfvars</code></td>
+</tr>
+</tbody>
+</table>
+<p><em>Why default values specifically:</em> a webhook-triggered build has no human present to fill in a form — Jenkins uses each parameter's default value automatically in that case. This is what makes the pipeline actually unattended (see Appendix D for what these three values feed into).
+5. <strong>Save</strong>.</p>
+<h3 id="step-54-connect-the-github-webhook">Step 5.4 — Connect the GitHub webhook</h3>
+<p><em>Why:</em> Without a webhook, Jenkins only knows about new commits when someone manually triggers a build or a polling interval elapses — a webhook makes deploys near-instant and event-driven rather than polled.</p>
+<p><strong>On the <code>site-deploy</code> job:</strong>
+1. Open the job → <strong>Configure</strong>.
+2. <strong>Build Triggers</strong> section → check <strong>GitHub hook trigger for GITScm polling</strong>.
+3. <strong>Save</strong>.</p>
+<p><em>(Leave this unchecked on <code>site-infra</code> — that one stays manually triggered on purpose, per Step 5.2's "why".)</em></p>
+<p><strong>On GitHub:</strong>
+1. Your repo → <strong>Settings → Webhooks → Add webhook</strong>.
+2. <strong>Payload URL</strong> → <code>https://&lt;your-jenkins-domain&gt;/github-webhook/</code> (the trailing slash matters; this exact path is provided by the GitHub plugin, not something you choose).
+3. <strong>Content type</strong> → <code>application/json</code>.
+4. <strong>Which events</strong> → <strong>Just the push event.</strong>
+5. Confirm <strong>Active</strong> is checked → <strong>Add webhook</strong>.</p>
+<div class="callout warning">This only works if GitHub can reach your Jenkins server over the internet. If Jenkins is running on your laptop or an internal-only network, the webhook will fail silently (GitHub will show a red X in the webhook's <strong>Recent Deliveries</strong> tab) — you'd need Jenkins on a publicly reachable host, or a tunnel like <code>ngrok</code>, for this specific step to function. Manual builds (<code>Build Now</code>) work regardless.</div>
+<h3 id="step-55-understand-what-each-pipeline-actually-does">Step 5.5 — Understand what each pipeline actually does</h3>
+<p><em>Why (learning):</em> <code>Jenkinsfile.deploy</code> first renders <code>public/</code> into <code>build/</code>, substituting the real domain for the <code>__SITE_DOMAIN__</code> token (Appendix D), then runs <code>aws s3 sync build/ s3://&lt;bucket&gt; --delete</code>, which makes the bucket's contents exactly match that rendered output (including deleting files removed from the repo), then issues a CloudFront invalidation for <code>/*</code> so cached edge copies are refreshed. <code>Jenkinsfile.infra</code> runs <code>terraform plan</code>, saves the plan artifact, pauses on an <code>input</code> step, and only runs <code>terraform apply</code> against that exact saved plan if approved — this guarantees what gets approved is exactly what gets applied, with no drift in between.</p>
+<hr />
+<h2 id="phase-6-verification-go-live">Phase 6 — Verification &amp; Go-Live</h2>
+<p><strong>Exit condition:</strong> confidence that the pipeline works end-to-end before relying on it for real changes.</p>
+<h3 id="step-61-run-the-infra-pipeline-for-the-first-time-and-understand-the-approval-gate">Step 6.1 — Run the infra pipeline for the first time, and understand the approval gate</h3>
+<p><em>Why:</em> This is the first time you'll see <code>Jenkinsfile.infra</code>'s pause-for-approval behavior in action — worth doing deliberately once, watching what happens, rather than discovering it mid-emergency later.</p>
+<ol>
+<li>Jenkins dashboard → <code>site-infra</code> → <strong>Build with Parameters</strong> (not "Build Now" — this job has a parameter, so Jenkins shows the parameterized form instead).</li>
+<li><strong>ACTION</strong> dropdown → choose <code>plan</code> for this first run. Click <strong>Build</strong>.</li>
+<li>Click the build number that appears (e.g. <code>#1</code>) in the build history on the left → <strong>Console Output</strong> to watch it run.</li>
+<li>It'll run <code>terraform init</code>, <code>fmt -check</code>, <code>validate</code>, and <code>plan</code>, then stop — the <code>apply</code>/<code>destroy</code> stages are skipped entirely when <code>ACTION=plan</code>, by design (see the <code>when</code> conditions in <code>Jenkinsfile.infra</code>).</li>
+<li>Read the plan output in the console. If it matches what you'd expect (no changes, since you already applied by hand in Phase 3), you're ready to trust this pipeline for real changes later.</li>
+</ol>
+<p><em>If you ever do need to apply through Jenkins</em> (Phase 7, Step 7.2): choose <code>ACTION=apply</code> instead. The build will run <code>plan</code>, then reach an <strong>Approval</strong> stage and pause — the job's status shows as running, but nothing happens until a human acts. Open the build → you'll see a <strong>Paused for Input</strong> message with <strong>Proceed</strong> and <strong>Abort</strong> links (in older Jenkins UI themes this appears as a blue "Proceed" button on the build's page). Read the plan in the console output first, then click <strong>Proceed</strong> only if it's what you expect.</p>
+<h3 id="step-62-smoke-test-the-deploy-pipeline">Step 6.2 — Smoke test the deploy pipeline</h3>
+<p><em>Why:</em> Validates the full chain (GitHub → webhook → Jenkins → S3 → CloudFront) with a low-risk change before trusting it for real content.</p>
+<ol>
+<li>Edit <code>public/index.html</code> — a trivial, visible change (e.g. a sentence in the hero section).</li>
+<li><code>bash
+   git add public/index.html
+   git commit -m "test: smoke test deploy pipeline"
+   git push</code></li>
+<li>Within a few seconds, Jenkins dashboard → <code>site-deploy</code> should show a new build starting on its own (if it doesn't, check GitHub's webhook <strong>Recent Deliveries</strong> tab for a red X, and re-check Step 5.4).</li>
+<li>Click the running build → <strong>Console Output</strong> — watch it move through <strong>Render Domain Placeholders</strong>, <strong>Sync to S3</strong>, <strong>Invalidate CloudFront Cache</strong>.</li>
+<li>Once it shows <code>Finished: SUCCESS</code>, load <code>https://&lt;your-domain&gt;</code> in a private/incognito browser window (to avoid your own browser cache masking the result) and confirm your edit is visible.</li>
+</ol>
+<h3 id="step-63-confirm-cache-invalidation-behavior">Step 6.3 — Confirm cache invalidation behavior</h3>
+<p><em>Why (learning):</em> CloudFront caches responses at edge locations; without invalidation, a deployed change can be invisible to users for the cache TTL (<code>max-age=300</code> in this setup, i.e. up to 5 minutes) even after the origin has the new file. The invalidation step in Step 5.5 exists specifically to bypass this — Step 6.2 just proved it works.</p>
+<h3 id="step-64-define-a-rollback-strategy">Step 6.4 — Define a rollback strategy</h3>
+<p><em>Why:</em> Deploys should be reversible without a Terraform run. Because S3 versioning is enabled (<code>terraform/environments/prod/main.tf</code>), reverting content is a Git revert followed by the normal deploy pipeline — not a manual S3 console operation.</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">git revert &lt;bad-commit-sha&gt;
+git push
+</code></pre></div>
+<p>This triggers <code>site-deploy</code> exactly like any other push — no special "rollback mode" needed, because a revert commit is just another ordinary commit to the pipeline.</p>
+<hr />
+<h2 id="phase-7-operations-maintenance">Phase 7 — Operations &amp; Maintenance</h2>
+<h3 id="step-71-routine-content-changes">Step 7.1 — Routine content changes</h3>
+<p><em>Why:</em> This is the steady-state loop the whole pipeline was built for — no manual AWS interaction, no Jenkins UI clicking, required.</p>
+<p>Edit <code>public/</code>, open a PR, merge to <code>main</code>, <code>site-deploy</code> runs automatically. Check Jenkins → <code>site-deploy</code> → build history if you want to confirm it ran, but you don't need to — that's the point.</p>
+<h3 id="step-72-infrastructure-changes">Step 7.2 — Infrastructure changes</h3>
+<p><em>Why:</em> Same discipline as Step 3.4/6.1 — plan reviewed by a human, apply is explicit, never automatic.</p>
+<ol>
+<li>Edit <code>terraform/**</code>, open a PR, merge to <code>main</code>.</li>
+<li>Jenkins dashboard → <code>site-infra</code> → <strong>Build with Parameters</strong> → <strong>ACTION</strong> = <code>plan</code> first, always — even if you're confident, this costs nothing and catches mistakes before they're irreversible.</li>
+<li>Read the console output plan.</li>
+<li>If it's what you expect, run again with <strong>ACTION</strong> = <code>apply</code>, and click <strong>Proceed</strong> at the approval gate (Step 6.1) after re-reading the plan one more time in that run's own console output.</li>
+</ol>
+<h3 id="step-73-certificate-renewal">Step 7.3 — Certificate renewal</h3>
+<p><em>Why (learning):</em> ACM auto-renews certificates it manages, provided the DNS validation records from Phase 3, Step 3.1 remain in place — do not remove those CNAMEs after initial validation. This is true regardless of whether the certificate was Terraform-managed or console-created by hand, as this one is: renewal is an ACM behavior tied to the certificate itself, not to whoever requested it. There is no recurring manual step here as long as the records stay published.</p>
+<h3 id="step-74-adding-another-domain-alias-later">Step 7.4 — Adding another domain alias later</h3>
+<p><em>Why:</em> This is the exact sequence for going from apex-only to apex+<code>www</code> (or adding any further alias) once your site is already live and stable — deliberately the same mechanism as Step 3.1, just at a calmer moment instead of blocking your first deploy.</p>
+<ol>
+<li>In the ACM console, request a <strong>new</strong> certificate covering both the existing domain(s) and the new one — ACM certificates can't have names added after issuance, so this is a new certificate, not an edit to the old one.</li>
+<li>Validate it via DNS exactly as in Step 3.1 — note that even the <em>existing</em> domain's validation record will be different for this new certificate; don't reuse the old CNAME.</li>
+<li>Update <code>subject_alternative_names</code> and <code>acm_certificate_arn</code> in <code>terraform.tfvars</code> to the new list and new ARN.</li>
+<li><code>terraform plan</code> — expect <code>aws_cloudfront_distribution.site</code> to update in place (its <code>aliases</code> and <code>viewer_certificate</code> change), not be destroyed and recreated.</li>
+<li><code>terraform apply</code>.</li>
+<li>Add the new alias's routing CNAME in Namecheap (Phase 4, Step 4.1 pattern) pointing at the same <code>cloudfront_domain_name</code> as before — it doesn't change.</li>
+<li>Once everything is confirmed working, go back to the ACM console and delete the old, now-superseded certificate — it's no longer referenced by anything.</li>
+</ol>
+<h3 id="step-75-teardown">Step 7.5 — Teardown</h3>
+<p><em>Why:</em> Complete, ordered removal avoids leaving orphaned billable resources (CloudFront distributions in particular take time to disable before they can be deleted, and Terraform handles that ordering for you).</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cd terraform/environments/prod
+terraform destroy
+# then, only if permanently decommissioning the project:
+cd ../../bootstrap
+terraform destroy
+</code></pre></div>
+<p>Also: delete the ACM certificate manually in the console (Terraform never created it, so <code>terraform destroy</code> won't touch it), remove the DNS records added in Phase 3/4 from Namecheap, and, if you're fully decommissioning: delete the <code>site-infra</code> and <code>site-deploy</code> Jenkins jobs (job page → <strong>Delete Pipeline</strong> in the left sidebar), remove the GitHub webhook (repo <strong>Settings → Webhooks</strong> → the webhook's <strong>Delete</strong> button), and deactivate the two IAM users from Step 5.1 (IAM console → <strong>Users</strong> → select each → <strong>Delete</strong>).</p>
+<hr />
+<h2 id="appendix-a-troubleshooting">Appendix A — Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ACM certificate stuck at <code>Pending validation</code> in the console for 20+ minutes</td>
+<td>A DNS record is missing, mistyped, or belongs to a different (older) certificate</td>
+<td>Phase 3, Step 3.1</td>
+</tr>
+<tr>
+<td>A pasted hostname/command contains <code>[</code>, <code>]</code>, or <code>(https://...)</code> that you didn't type</td>
+<td>A clipboard tool or browser extension silently converted plain text to a markdown link on copy</td>
+<td>Top of this document</td>
+</tr>
+<tr>
+<td><code>Error: creating S3 Bucket ... BucketAlreadyOwnedByYou</code></td>
+<td><code>site_bucket_name</code> is the same as <code>state_bucket_name</code></td>
+<td>Phase 2, Step 2.2 / Phase 3, Step 3.3</td>
+</tr>
+<tr>
+<td><code>PermanentRedirect</code>, <code>StatusCode: 301</code> reading a bucket's versioning/encryption/public-access-block</td>
+<td><code>aws_region</code> in <code>terraform.tfvars</code> doesn't match the region the bucket actually lives in</td>
+<td>Phase 2, Step 2.3</td>
+</tr>
+<tr>
+<td><code>Error: failed to upload state ... dial tcp ... i/o timeout</code>, followed by <code>the state has been written to the file "errored.tfstate"</code></td>
+<td>A network/DNS blip on your machine during <code>apply</code>, not an AWS-side problem</td>
+<td>Phase 3, Step 3.5</td>
+</tr>
+<tr>
+<td>CloudFront rejects the certificate ARN at apply time</td>
+<td><code>acm_certificate_arn</code> doesn't match <code>domain_name</code>/<code>subject_alternative_names</code> exactly, or the cert isn't <code>ISSUED</code> yet</td>
+<td>Phase 3, Step 3.3</td>
+</tr>
+<tr>
+<td><code>403</code> from CloudFront</td>
+<td>Bucket policy / OAC misconfigured, or object doesn't exist at that path</td>
+<td><code>terraform/environments/prod/main.tf</code></td>
+</tr>
+<tr>
+<td>Deployed content not visible</td>
+<td>CloudFront cache not invalidated</td>
+<td>Phase 6, Step 6.3</td>
+</tr>
+<tr>
+<td><code>terraform init</code> backend error</td>
+<td><code>backend-prod.hcl</code> values don't match the bootstrap stack's outputs</td>
+<td>Phase 3, Step 3.2</td>
+</tr>
+<tr>
+<td>Two <code>terraform apply</code> runs conflict</td>
+<td>Working as intended — the S3 backend's native lockfile is blocking concurrent state writes; wait for the other run to finish</td>
+<td>Phase 3, Step 3.2</td>
+</tr>
+<tr>
+<td><code>Warning: Deprecated Parameter ... dynamodb_table</code></td>
+<td>Cosmetic only if your backend still uses <code>dynamodb_table</code> — migrate to <code>use_lockfile = true</code> when convenient, not urgent</td>
+<td>Phase 3, Step 3.2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="appendix-b-recovery-playbook">Appendix B — Recovery Playbook</h2>
+<p>These are the specific recovery sequences for the failure modes above that need more than a one-line fix. Each is written as "if you're here, do this" rather than theory.</p>
+<p><strong>ACM certificate stuck pending, and you suspect a bad DNS record:</strong>
+1. Go to the certificate's page in the ACM console — read the exact <strong>CNAME name</strong>/<strong>CNAME value</strong> it's expecting, don't rely on memory or an old copy of these values.
+2. Go to Namecheap Advanced DNS — <em>read</em> (don't copy) the corresponding row's Host/Value directly off the screen.
+3. Compare the two by eye, character by character, particularly checking for a missing trailing dot on the Value, an extra domain suffix on the Host, or stray bracket characters.
+4. Fix the specific field that's wrong by clicking directly into Namecheap's form and retyping it there — don't paste from anywhere else.
+5. Wait for the ACM console's own status to update — no <code>apply</code>, no <code>nslookup</code> needed for this check.</p>
+<p><strong>State forked after a failed state upload (<code>errored.tfstate</code> exists):</strong></p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash"># 1. confirm network is actually stable again
+nslookup google.com
+
+# 2. push the recovered state back to the real backend
+terraform state push errored.tfstate
+
+# 3. confirm it landed cleanly
+terraform plan
+</code></pre></div>
+<p>Do not run a second <code>apply</code> before step 2 — that's what actually forks the state into two disagreeing histories.</p>
+<p><strong>Bucket name collision (<code>BucketAlreadyOwnedByYou</code>) after an otherwise-successful apply:</strong></p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash"># edit terraform.tfvars so site_bucket_name is unique and different
+# from state_bucket_name, then:
+terraform plan
+</code></pre></div>
+<p>The bucket resource under the wrong name never actually succeeded, so there's nothing to destroy — the plan should simply show the bucket being created under the corrected name.</p>
+<p><strong>When state is confusing enough that you can't tell what's real — full reset:</strong></p>
+<p>This is a legitimate strategy for <code>terraform/environments/prod</code> specifically (not the bootstrap stack, which holds your state backend itself) when you've hit multiple compounding errors and no longer trust what's in state:</p>
+<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy to clipboard" data-copy-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' data-check-icon='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>'><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="copy-label">Copy</span></button><pre><code class="language-bash">cd terraform/environments/prod
+terraform destroy
+terraform apply
+</code></pre></div>
+<p>This is safe because everything Terraform manages in this stack is reproducible from code — nothing here holds data you'd lose (the site bucket has versioning on, but content is redeployed by Jenkins anyway). Your ACM certificate is unaffected either way, since Terraform never touches it — you don't need to redo Step 3.1 as part of this reset.</p>
+<h2 id="appendix-c-security-notes">Appendix C — Security Notes</h2>
+<ul>
+<li>No long-lived AWS credentials are required if Jenkins runs on an EC2 instance profile — prefer this over static access keys.</li>
+<li>The S3 site bucket is never public; verify this by attempting a direct <code>https://&lt;bucket&gt;.s3.amazonaws.com/index.html</code> request — it should be denied.</li>
+<li>Terraform state contains resource metadata (ARNs, bucket names) but not application secrets in this stack — no additional state encryption beyond SSE-S3 (already configured) is required here.</li>
+<li>Because ACM certificates are created manually and referenced only by ARN, Terraform's own IAM credentials never need ACM permissions at all (Phase 5, Step 5.1a) — one fewer thing a leaked Terraform credential could do.</li>
+</ul>
+<h2 id="appendix-d-site-content-cloudpath-portfolio">Appendix D — Site Content (CloudPath Portfolio)</h2>
+<p><code>public/</code> contains a complete static portfolio site — plain HTML/CSS/JS, no build tooling, no framework, no backend. It was supplied as a finished design and integrated into this repo as-is, with one change: every hardcoded reference to a domain (<code>&lt;link rel="canonical"&gt;</code>, Open Graph/Twitter meta tags, JSON-LD, <code>robots.txt</code>, <code>sitemap.xml</code>) was replaced with the literal token <code>__SITE_DOMAIN__</code>.</p>
+<p><em>Why:</em> hardcoding a domain into the source would mean editing ~10 files by hand every time the site moves (staging vs. production, or a future domain change). Instead, the token is substituted automatically in the deploy pipeline's <strong>Render Domain Placeholders</strong> stage (Phase 5, Step 5.3), using the <code>SITE_DOMAIN</code> Jenkins environment variable. <code>public/</code> itself always stays domain-agnostic and portable; only the rendered <code>build/</code> output (gitignored, regenerated on every deploy) contains the real domain.</p>
+<p><strong>Before your first deploy</strong>, two things need your input — neither is infrastructure, both are content:</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Where</th>
+<th>Current placeholder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Contact email</td>
+<td><code>assets/js/main.js</code>, <code>assets/js/navigation.js</code></td>
+<td><code>hello@cloudpath.dev</code></td>
+</tr>
+<tr>
+<td>Name / bio / resume</td>
+<td><code>index.html</code>, <code>about.html</code>, <code>resume.html</code>, <code>assets/resume.pdf</code></td>
+<td>sample content</td>
+</tr>
+</tbody>
+</table>
+<p>Projects, blog posts, and certifications are data-driven — edit the arrays at the top of <code>assets/js/projects.js</code> / <code>assets/js/blog.js</code>, and the cards in <code>certifications.html</code>. The <code>data/*.json</code> files are a portable mirror of the same content, not the live source — see <strong><a href="PORTFOLIO_DESIGN_NOTES.md">PORTFOLIO_DESIGN_NOTES.md</a></strong> for the full content-editing guide and design tokens (fonts, colors, layout breakpoints).</p>
+<p>One structural tradeoff worth knowing: <code>project-details.html</code> and <code>blog-post.html</code> render their content client-side from a <code>?id=</code>/<code>?slug=</code> query parameter, so each project/post doesn't have its own static HTML file or unique URL path. This keeps the file count small, but search engines that don't execute JavaScript won't index individual project/post content. If per-project SEO matters, the next step is pre-rendering one static file per item from the same data — out of scope for this infrastructure setup, but worth flagging since it affects the <code>sitemap.xml</code> entries already present for each <code>?id=</code>/<code>?slug=</code> value.</p>
+<h2 id="appendix-e-cost-considerations">Appendix E — Cost Considerations</h2>
+<ul>
+<li>S3, CloudFront, and ACM are pay-as-you-go with no fixed minimum; a low-traffic static site typically costs low single-digit USD/month. ACM certificates themselves are free regardless of whether Terraform or the console requests them.</li>
+<li>DynamoDB (created in <code>terraform/bootstrap/main.tf</code>) is legacy/optional — <code>terraform/environments/prod</code> locks natively through S3 and doesn't use it. Left in place it's configured <code>PAY_PER_REQUEST</code> with no items, so it costs effectively nothing, but it's safe to remove for a new project built from this template.</li>
+<li>CloudFront <code>price_class</code> is set to <code>PriceClass_100</code> (<code>terraform/environments/prod/main.tf</code>), serving from US/Canada/Europe edge locations only — the cheapest tier; widen this if you have a global audience.</li>
+</ul>
+  </main>
+</div>
+<script>
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  var pre = btn.parentElement.querySelector('pre code') || btn.parentElement.querySelector('pre');
+  var text = pre.textContent;
+  navigator.clipboard.writeText(text).then(function () {
+    var label = btn.querySelector('.copy-label');
+    var prevLabel = label ? label.textContent : null;
+    btn.classList.add('copied');
+    if (label) label.textContent = 'Copied!';
+    setTimeout(function () {
+      btn.classList.remove('copied');
+      if (label && prevLabel !== null) label.textContent = prevLabel;
+    }, 1500);
+  });
+});
+</script>
+</body>
+</html>
